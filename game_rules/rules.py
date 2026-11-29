@@ -1,7 +1,14 @@
-from board_representation.board import Piece, PieceType, PlayerColor
+from typing import Optional, Sequence
+from board_representation.board import (
+    GameState,
+    Piece,
+    PieceType,
+    PlayerColor,
+)
 
 
-DIRECTIONS = { #allowed directions for moving stones
+# Allowed orthogonal movement directions mapped to (row_delta, col_delta).
+DIRECTIONS: dict[str, tuple[int, int]] = {
     "UP": (-1, 0),
     "DOWN": (1, 0),
     "LEFT": (0, -1),
@@ -9,13 +16,15 @@ DIRECTIONS = { #allowed directions for moving stones
 }
 
 
+# Enforces official Tak rules for opening moves, piece placements, and stack movements.
 class GameRules:
-    def opening_move(self, game, row, col): #opening move when the game starts, the first player places a flat stone of the opposite color to the first player
+    # Executes one of the two mandatory opening moves by placing an opponent's flat stone on an empty cell.
+    def opening_move(self, game: GameState, row: int, col: int) -> None:
         player = game.players[game.current_player]
 
         if game.move_number >= 2:
             raise ValueError("Opening moves are already finished")
-        if not player.has_opening_stone:
+        if not player.has_opening_stone():
             raise ValueError("Opening stone already used")
         if not game.board.is_valid_position(row, col):
             raise ValueError("Position is outside the board")
@@ -31,7 +40,14 @@ class GameRules:
         player.use_opening_stone()
         game.switch_turn()
 
-    def place_piece(self, game, row, col, piece_type): #place a piece on the board, either a flat stone, standing stone, or capstone
+    # Places a flat stone, standing stone, or capstone for the current player after the opening phase.
+    def place_piece(
+        self,
+        game: GameState,
+        row: int,
+        col: int,
+        piece_type: PieceType,
+    ) -> None:
         player = game.players[game.current_player]
 
         if game.move_number < 2:
@@ -61,60 +77,107 @@ class GameRules:
             player.use_capstone()
         game.switch_turn()
 
-    def is_valid_move( #a move is valid if the position is on the board, the position is empty, and the player has the appropriate piece to place
+    # Checks whether a piece can legally land on destination_stack (a capstone may flatten a wall only when dropped alone).
+    def can_stack(
         self,
-        game,
-        move_type,
-        row,
-        col,
-        piece_type=None,
-        direction=None,
-        count=None,
-        distribution=None,
-    ):
+        destination_stack: list[Piece],
+        piece: Piece,
+        pieces_to_drop: int = 1,
+    ) -> bool:
+        if not destination_stack:
+            return True
+
+        top = destination_stack[-1]
+        if top.piece_type == PieceType.FLAT:
+            return True
+
+        # Official Tak rule: a capstone can flatten a standing stone only when moving onto it alone.
+        if top.piece_type == PieceType.STANDING:
+            return (
+                piece.piece_type == PieceType.CAPSTONE
+                and pieces_to_drop == 1
+            )
+
+        # No piece can ever stack on top of a capstone.
+        return False
+
+    # Validates whether an OPENING, PLACE, or MOVE action is legal under official Tak rules.
+    def is_valid_move(
+        self,
+        game: GameState,
+        move_type: str,
+        row: int,
+        col: int,
+        piece_type: Optional[PieceType] = None,
+        direction: Optional[str] = None,
+        count: Optional[int] = None,
+        distribution: Optional[Sequence[int]] = None,
+    ) -> bool:
         player = game.players[game.current_player]
 
         if not game.board.is_valid_position(row, col):
+            return False
+
+        # Opening phase: only OPENING moves are allowed during the first two turns.
+        if move_type == "OPENING":
+            return (
+                game.move_number < 2
+                and player.has_opening_stone()
+                and game.board.is_empty(row, col)
+            )
+
+        # Regular placements and stack moves are forbidden until both opening moves are completed.
+        if game.move_number < 2:
             return False
 
         if move_type == "PLACE":
             if not game.board.is_empty(row, col):
                 return False
             if piece_type in (PieceType.FLAT, PieceType.STANDING):
-                return player.has_stones
-            return piece_type == PieceType.CAPSTONE and player.has_capstone
+                return player.has_stones()
+            return piece_type == PieceType.CAPSTONE and player.has_capstone()
 
         if move_type != "MOVE":
             return False
 
         stack = game.board.get_stack(row, col)
+        carry_limit = game.board.size
+
         if (
             not stack
             or stack[-1].color != player.color
-            or count is None
+            or not isinstance(count, int)
+            or isinstance(count, bool)
             or count < 1
             or count > len(stack)
+            or count > carry_limit
             or direction not in DIRECTIONS
             or not distribution
-            or any(number <= 0 for number in distribution)
+            or any(
+                not isinstance(number, int)
+                or isinstance(number, bool)
+                or number <= 0
+                for number in distribution
+            )
             or sum(distribution) != count
         ):
             return False
 
         row_change, col_change = DIRECTIONS[direction]
-        carried = list(reversed(stack[-count:]))
+        # Carried pieces keep their bottom-to-top order so the bottom-most piece drops first.
+        carried = stack[-count:]
         piece_index = 0
 
-        for i, pieces_to_drop in enumerate(distribution, start=1):
-            new_row = row + row_change * i
-            new_col = col + col_change * i
+        for step, pieces_to_drop in enumerate(distribution, start=1):
+            new_row = row + row_change * step
+            new_col = col + col_change * step
             if not game.board.is_valid_position(new_row, new_col):
                 return False
 
             destination = game.board.get_stack(new_row, new_col).copy()
             for _ in range(pieces_to_drop):
                 piece = carried[piece_index]
-                if not self.can_stack(destination, piece):
+                if not self.can_stack(destination, piece, pieces_to_drop):
                     return False
 
                 if (
@@ -130,17 +193,16 @@ class GameRules:
 
         return True
 
-    def can_stack(self, destination_stack, piece): #a piece can be stacked on a stack if the stack is empty, or if the top piece is a flat stone, or if the top piece is a standing stone and the piece being placed is a capstone
-        if not destination_stack:
-            return True
-
-        top = destination_stack[-1]
-        return top.piece_type == PieceType.FLAT or (
-            top.piece_type == PieceType.STANDING
-            and piece.piece_type == PieceType.CAPSTONE
-        )
-
-    def move_stack(self, game, row, col, direction, count, distribution): #move a stack of pieces in a given direction, dropping pieces according to the distribution list
+    # Executes a validated stack move in one orthogonal direction, dropping pieces bottom-to-top and flattening walls if applicable.
+    def move_stack(
+        self,
+        game: GameState,
+        row: int,
+        col: int,
+        direction: str,
+        count: int,
+        distribution: Sequence[int],
+    ) -> None:
         if not self.is_valid_move(
             game,
             "MOVE",
@@ -153,19 +215,20 @@ class GameRules:
             raise ValueError("Invalid move")
 
         row_change, col_change = DIRECTIONS[direction]
-        stack = game.board.get_stack(row, col)
-        carried = list(reversed(stack[-count:]))
-        game.board.remove_top_pieces(row, col, count)
+        # remove_top_pieces returns the top N pieces in bottom-to-top order.
+        carried = game.board.remove_top_pieces(row, col, count)
+        if carried is None:
+            raise ValueError("Failed to pick up pieces from stack")
 
         piece_index = 0
-        for i, pieces_to_drop in enumerate(distribution, start=1):
-            destination_row = row + row_change * i
-            destination_col = col + col_change * i
+        for step, pieces_to_drop in enumerate(distribution, start=1):
+            destination_row = row + row_change * step
+            destination_col = col + col_change * step
             destination = game.board.get_stack(destination_row, destination_col)
 
             for _ in range(pieces_to_drop):
                 piece = carried[piece_index]
-                if not self.can_stack(destination, piece):
+                if not self.can_stack(destination, piece, pieces_to_drop):
                     raise ValueError("Piece cannot be placed on this stack")
 
                 if (
@@ -174,11 +237,9 @@ class GameRules:
                     and piece.piece_type == PieceType.CAPSTONE
                 ):
                     standing = destination[-1]
-                    destination[-1] = Piece(
-                        standing.color,
-                        PieceType.FLAT,
-                    )
+                    destination[-1] = Piece(standing.color, PieceType.FLAT)
 
                 destination.append(piece)
                 piece_index += 1
+
         game.switch_turn()
