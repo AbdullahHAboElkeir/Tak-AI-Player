@@ -1,7 +1,8 @@
 from board_representation.board import Piece, PieceType, PlayerColor
 
 
-DIRECTIONS = { #allowed directions for moving stones
+# Allowed orthogonal movement directions mapped to (row_delta, col_delta).
+DIRECTIONS = {
     "UP": (-1, 0),
     "DOWN": (1, 0),
     "LEFT": (0, -1),
@@ -9,13 +10,15 @@ DIRECTIONS = { #allowed directions for moving stones
 }
 
 
+# Handles game rules for opening moves, piece placements, move validation, and stack movements.
 class GameRules:
-    def opening_move(self, game, row, col): #opening move when the game starts, the first player places a flat stone of the opposite color to the first player
+    # Executes an opening move by placing a flat stone of the opponent's color on an empty cell.
+    def opening_move(self, game, row, col):
         player = game.players[game.current_player]
 
         if game.move_number >= 2:
             raise ValueError("Opening moves are already finished")
-        if not player.has_opening_stone:
+        if not player.has_opening_stone():
             raise ValueError("Opening stone already used")
         if not game.board.is_valid_position(row, col):
             raise ValueError("Position is outside the board")
@@ -31,7 +34,8 @@ class GameRules:
         player.use_opening_stone()
         game.switch_turn()
 
-    def place_piece(self, game, row, col, piece_type): #place a piece on the board, either a flat stone, standing stone, or capstone
+    # Places a flat stone, standing stone, or capstone for the current player after opening moves end.
+    def place_piece(self, game, row, col, piece_type):
         player = game.players[game.current_player]
 
         if game.move_number < 2:
@@ -61,7 +65,8 @@ class GameRules:
             player.use_capstone()
         game.switch_turn()
 
-    def is_valid_move( #a move is valid if the position is on the board, the position is empty, and the player has the appropriate piece to place
+    # Validates whether a PLACE or MOVE action is legal, including inventory checks and board carry limit.
+    def is_valid_move(
         self,
         game,
         move_type,
@@ -81,19 +86,21 @@ class GameRules:
             if not game.board.is_empty(row, col):
                 return False
             if piece_type in (PieceType.FLAT, PieceType.STANDING):
-                return player.has_stones
-            return piece_type == PieceType.CAPSTONE and player.has_capstone
+                return player.has_stones()
+            return piece_type == PieceType.CAPSTONE and player.has_capstone()
 
         if move_type != "MOVE":
             return False
 
         stack = game.board.get_stack(row, col)
+        carry_limit = game.board.size
         if (
             not stack
             or stack[-1].color != player.color
             or count is None
             or count < 1
             or count > len(stack)
+            or count > carry_limit
             or direction not in DIRECTIONS
             or not distribution
             or any(number <= 0 for number in distribution)
@@ -130,7 +137,8 @@ class GameRules:
 
         return True
 
-    def can_stack(self, destination_stack, piece): #a piece can be stacked on a stack if the stack is empty, or if the top piece is a flat stone, or if the top piece is a standing stone and the piece being placed is a capstone
+    # Checks if a piece can be placed on top of destination_stack (empty, flat top, or standing top with capstone).
+    def can_stack(self, destination_stack, piece):
         if not destination_stack:
             return True
 
@@ -140,7 +148,8 @@ class GameRules:
             and piece.piece_type == PieceType.CAPSTONE
         )
 
-    def move_stack(self, game, row, col, direction, count, distribution): #move a stack of pieces in a given direction, dropping pieces according to the distribution list
+    # Moves a validated number of pieces from a stack in a straight orthogonal direction according to distribution.
+    def move_stack(self, game, row, col, direction, count, distribution):
         if not self.is_valid_move(
             game,
             "MOVE",
