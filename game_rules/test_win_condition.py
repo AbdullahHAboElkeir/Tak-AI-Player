@@ -8,11 +8,13 @@ from board_representation.board import (
 from game_rules.win_condition import WinCondition
 
 
+# Helper function that places a piece of the given color and type on every cell in cells.
 def place_road(board, cells, color=PlayerColor.WHITE, piece_type=PieceType.FLAT):
     for row, col in cells:
         board.place_piece(row, col, Piece(color, piece_type))
 
 
+# Verifies that a straight 5-cell vertical line is detected as a valid road.
 def test_finds_straight_vertical_road_on_small_board():
     board = Board(5)
     place_road(board, [(row, 2) for row in range(5)])
@@ -20,18 +22,18 @@ def test_finds_straight_vertical_road_on_small_board():
     assert WinCondition().has_road(board, PlayerColor.WHITE)
 
 
+# Verifies that a turning path with only 5 cells is not accepted as a valid road.
 def test_five_cell_winding_road_is_not_valid():
     board = Board(5)
     place_road(
         board,
-        [(0, 1), (0, 2), (0, 3), (0, 4), (1, 4)]
+        [(0, 1), (0, 2), (0, 3), (0, 4), (1, 4)],
     )
 
-    assert not WinCondition().has_road(
-        board, PlayerColor.WHITE
-    )
+    assert not WinCondition().has_road(board, PlayerColor.WHITE)
 
 
+# Verifies that a standing stone breaks an otherwise complete road.
 def test_standing_stone_blocks_road():
     board = Board(5)
     place_road(board, [(row, 2) for row in (0, 2, 3, 4)])
@@ -40,6 +42,7 @@ def test_standing_stone_blocks_road():
     assert not WinCondition().has_road(board, PlayerColor.WHITE)
 
 
+# Verifies that a 5-cell corner path does not count as a valid road.
 def test_road_must_connect_opposite_edges():
     board = Board(5)
     place_road(board, [(0, col) for col in range(1, 5)] + [(1, 4)])
@@ -47,6 +50,7 @@ def test_road_must_connect_opposite_edges():
     assert not WinCondition().has_road(board, PlayerColor.WHITE)
 
 
+# Verifies that capstones count as valid road pieces.
 def test_capstone_is_a_road_piece():
     board = Board(5)
     place_road(
@@ -58,6 +62,7 @@ def test_capstone_is_a_road_piece():
     assert WinCondition().has_road(board, PlayerColor.WHITE)
 
 
+# Verifies that a road belonging to the opponent does not trigger a win for the checked player.
 def test_other_color_road_does_not_count():
     board = Board(5)
     place_road(
@@ -69,6 +74,7 @@ def test_other_color_road_does_not_count():
     assert not WinCondition().has_road(board, PlayerColor.WHITE)
 
 
+# Verifies that count_flat_stones counts only single flat stones and ignores multi-piece stacks.
 def test_flat_stone_win_ignores_all_pieces_in_stacks():
     board = Board(5)
     board.place_piece(0, 0, Piece(PlayerColor.WHITE, PieceType.FLAT))
@@ -97,6 +103,7 @@ def test_flat_stone_win_ignores_all_pieces_in_stacks():
     assert rules.flat_stone_win(board) == PlayerColor.WHITE
 
 
+# Verifies that equal flat stone counts result in None (tie).
 def test_flat_stone_win_returns_none_on_a_tie():
     board = Board(5)
     place_road(
@@ -113,6 +120,7 @@ def test_flat_stone_win_returns_none_on_a_tie():
     assert WinCondition().flat_stone_win(board) is None
 
 
+# Verifies that a completed road takes priority over flat stone scoring on a full board.
 def test_road_takes_precedence_over_flat_score_on_full_board():
     game = GameState(board=Board(5))
     board = game.board
@@ -133,6 +141,7 @@ def test_road_takes_precedence_over_flat_score_on_full_board():
     assert WinCondition().check_win_condition(game) == PlayerColor.BLACK
 
 
+# Verifies that all_stones_win returns True when both regular stones and capstones reach zero.
 def test_all_stones_win_requires_stones_and_capstone_exhausted():
     game = GameState()
     player = game.players[PlayerColor.WHITE]
@@ -142,6 +151,7 @@ def test_all_stones_win_requires_stones_and_capstone_exhausted():
     assert WinCondition().all_stones_win(game, PlayerColor.WHITE)
 
 
+# Verifies that all_stones_win returns False while a capstone is still remaining.
 def test_all_stones_win_is_false_while_inventory_remains():
     game = GameState()
     player = game.players[PlayerColor.WHITE]
