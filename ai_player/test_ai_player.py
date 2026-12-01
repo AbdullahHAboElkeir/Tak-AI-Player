@@ -11,6 +11,7 @@ from move_generator.generator import apply_move, get_legal_moves
 from move_generator.move import MoveType
 
 
+# Verifies that A* shortest_road_distance returns 5 on an empty board, 1 when one stone away, and 0 on a road.
 def test_astar_shortest_road_distance():
     heuristic = TakHeuristic()
     board = Board(5)
@@ -25,6 +26,7 @@ def test_astar_shortest_road_distance():
     assert heuristic.shortest_road_distance(board, PlayerColor.WHITE) == 0
 
 
+# Verifies that A* routes around an impassable opponent capstone blocking the straight line.
 def test_astar_respects_opponent_capstone_block():
     heuristic = TakHeuristic()
     board = Board(5)
@@ -37,6 +39,7 @@ def test_astar_respects_opponent_capstone_block():
     assert dist == 2
 
 
+# Verifies that evaluate returns +/-WIN_SCORE on winning states and favors stronger mid-game positions.
 def test_heuristic_scores_win_and_stronger_position():
     heuristic = TakHeuristic()
 
@@ -60,6 +63,7 @@ def test_heuristic_scores_win_and_stronger_position():
     assert heuristic.evaluate(mid_game, PlayerColor.BLACK) < 0
 
 
+# Verifies that the AI places the opponent's opening stone in a corner cell.
 def test_ai_opening_places_opponent_stone_in_corner():
     game = GameState()
     ai = MinimaxAI(max_depth=1, use_alpha_beta=True)
@@ -70,6 +74,7 @@ def test_ai_opening_places_opponent_stone_in_corner():
     assert (move.row, move.col) in {(0, 0), (0, 4), (4, 0), (4, 4)}
 
 
+# Verifies that the AI immediately selects a move that completes a winning road.
 def test_ai_takes_immediate_winning_road_move():
     game = GameState()
     game.move_number = 10
@@ -90,6 +95,7 @@ def test_ai_takes_immediate_winning_road_move():
     assert best_move.piece_type in (PieceType.FLAT, PieceType.CAPSTONE)
 
 
+# Verifies that the AI blocks an opponent's immediate one-move road threat.
 def test_ai_blocks_opponent_immediate_road_win():
     game = GameState()
     game.move_number = 10
@@ -109,6 +115,7 @@ def test_ai_blocks_opponent_immediate_road_win():
     assert (best_move.row, best_move.col) == (4, 3)
 
 
+# Verifies that Alpha-Beta pruning explores fewer nodes and prunes branches compared to plain Minimax.
 def test_alpha_beta_prunes_nodes_compared_to_plain_minimax():
     game = GameState()
     game.move_number = 20
@@ -133,6 +140,7 @@ def test_alpha_beta_prunes_nodes_compared_to_plain_minimax():
     assert ab_ai.pruned_branches > 0
 
 
+# Verifies that time-limited iterative deepening returns a valid legal move and transitions turns cleanly.
 def test_ai_with_time_limit_returns_legal_move():
     game = GameState()
     game.move_number = 6

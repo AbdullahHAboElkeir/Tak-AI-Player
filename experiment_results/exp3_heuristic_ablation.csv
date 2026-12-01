@@ -1,0 +1,7 @@
+Opening_ID,White,Black,Winner,Turns,Reason
+1,Full_AStar,Basic_No_AStar,Full_AStar,21,road
+1,Basic_No_AStar,Full_AStar,Full_AStar,64,road
+2,Full_AStar,Basic_No_AStar,Full_AStar,21,road
+2,Basic_No_AStar,Full_AStar,Full_AStar,12,road
+3,Full_AStar,Basic_No_AStar,Full_AStar,15,road
+3,Basic_No_AStar,Full_AStar,Basic_No_AStar,21,road

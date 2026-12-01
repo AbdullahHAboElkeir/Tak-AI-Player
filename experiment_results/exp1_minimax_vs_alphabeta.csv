@@ -1,0 +1,8 @@
+Position,Depth,Legal_Moves,Plain_Nodes,AlphaBeta_Nodes,Pruned_Branches,Node_Reduction_Pct,Plain_Time_Sec,AlphaBeta_Time_Sec,Speedup_x,Exact_Score_Match
+Midgame (Open),1,43,43,43,0,0.0,0.0066,0.0068,0.97,True
+Midgame (Open),2,43,1836,254,1582,86.17,0.2942,0.0396,7.44,True
+Midgame (Constrained),1,13,13,13,0,0.0,0.002,0.0019,1.05,True
+Midgame (Constrained),2,13,201,68,133,66.17,0.0317,0.0105,3.03,True
+Tactical Endgame,1,14,14,14,0,0.0,0.0027,0.0021,1.26,True
+Tactical Endgame,2,14,188,52,136,72.34,0.0291,0.0077,3.77,True
+Tactical Endgame,3,14,2565,317,406,87.64,0.4289,0.056,7.66,True

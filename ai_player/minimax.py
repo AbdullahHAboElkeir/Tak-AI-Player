@@ -14,11 +14,14 @@ from move_generator.generator import MoveGenerator
 from move_generator.move import Move, MoveType
 
 
+# Internal exception raised when iterative deepening exceeds the configured time limit.
 class SearchTimeout(Exception):
     pass
 
 
+# Intelligent Tak agent powered by Minimax search, Alpha-Beta pruning, move ordering, and iterative deepening.
 class MinimaxAI:
+    # Initializes search depth, pruning/time settings, helper modules, and search performance counters.
     def __init__(
         self,
         max_depth: int = 3,
@@ -51,6 +54,7 @@ class MinimaxAI:
         self.last_depth_completed: int = 0
         self.last_best_score: float = 0.0
 
+    # Selects the best legal Move for ai_color using fixed-depth search or time-limited iterative deepening.
     def choose_move(
         self, game: GameState, ai_color: Optional[PlayerColor] = None
     ) -> Optional[Move]:
@@ -103,6 +107,7 @@ class MinimaxAI:
         self.last_search_time = time.perf_counter() - start_time
         return best_move
 
+    # Returns performance statistics collected during the most recent choose_move search.
     def get_stats(self) -> dict[str, object]:
         return {
             "nodes_explored": self.nodes_explored,
@@ -113,6 +118,7 @@ class MinimaxAI:
             "alpha_beta_enabled": self.use_alpha_beta,
         }
 
+    # Evaluates all ordered root moves at the requested search depth and returns the best (move, score) pair.
     def _search_root(
         self,
         game: GameState,
@@ -146,6 +152,7 @@ class MinimaxAI:
 
         return best_move, best_score
 
+    # Recursively runs Minimax with optional Alpha-Beta pruning without redundant terminal state checks.
     def _minimax(
         self,
         game: GameState,
@@ -165,12 +172,27 @@ class MinimaxAI:
                 return WIN_SCORE + depth
             return -WIN_SCORE - depth
 
-        if depth == 0 or self.win_condition.is_board_full(game.board):
-            return self.evaluator.evaluate(game, ai_color)
+        if self.win_condition.is_board_full(game.board):
+            return 0.0
 
-        legal_moves = self.move_generator.get_legal_moves(game)
+        if depth == 0:
+            return self.evaluator.evaluate(
+                game, ai_color, check_terminal=False
+            )
+
+        # Generate moves directly since terminal win/full-board states were already checked above.
+        if game.move_number < 2:
+            legal_moves = self.move_generator.generate_opening_moves(game)
+        else:
+            legal_moves = (
+                self.move_generator.generate_placement_moves(game)
+                + self.move_generator.generate_stack_moves(game)
+            )
+
         if not legal_moves:
-            return self.evaluator.evaluate(game, ai_color)
+            return self.evaluator.evaluate(
+                game, ai_color, check_terminal=False
+            )
 
         ordered_moves = self._order_moves(game, legal_moves)
 
@@ -219,6 +241,7 @@ class MinimaxAI:
                     break
         return value
 
+    # Sorts legal moves from most to least promising to maximize Alpha-Beta pruning cutoffs.
     def _order_moves(
         self, game: GameState, moves: list[Move]
     ) -> list[Move]:
@@ -229,6 +252,7 @@ class MinimaxAI:
             reverse=True,
         )
 
+    # Assigns a fast heuristic priority score to a single move for move ordering.
     def _move_priority(
         self, game: GameState, move: Move, center: float
     ) -> float:
@@ -262,6 +286,7 @@ class MinimaxAI:
 
         return priority - dist_from_center
 
+    # Raises SearchTimeout if the current search has exceeded its time deadline.
     def _check_timeout(self, deadline: Optional[float]) -> None:
         if deadline is not None and time.perf_counter() >= deadline:
             raise SearchTimeout()

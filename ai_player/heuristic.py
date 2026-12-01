@@ -13,7 +13,9 @@ INF = 10**6
 WIN_SCORE = 100000.0
 
 
+# Evaluates Tak game states using A* road distance, board control features, and piece inventory.
 class TakHeuristic:
+    # Initializes the heuristic with a WinCondition checker and configurable evaluation weights.
     def __init__(
         self,
         win_condition: Optional[WinCondition] = None,
@@ -38,20 +40,27 @@ class TakHeuristic:
         if weights:
             self.weights.update(weights)
 
-    def evaluate(self, game: GameState, ai_color: PlayerColor) -> float:
+    # Computes a heuristic score from ai_color's perspective (higher is better for ai_color).
+    def evaluate(
+        self,
+        game: GameState,
+        ai_color: PlayerColor,
+        check_terminal: bool = True,
+    ) -> float:
         opponent = (
             PlayerColor.BLACK
             if ai_color == PlayerColor.WHITE
             else PlayerColor.WHITE
         )
 
-        winner = self.win_condition.check_win_condition(game)
-        if winner == ai_color:
-            return WIN_SCORE
-        if winner == opponent:
-            return -WIN_SCORE
-        if self.win_condition.is_board_full(game.board):
-            return 0.0
+        if check_terminal:
+            winner = self.win_condition.check_win_condition(game)
+            if winner == ai_color:
+                return WIN_SCORE
+            if winner == opponent:
+                return -WIN_SCORE
+            if self.win_condition.is_board_full(game.board):
+                return 0.0
 
         board = game.board
         my_road_dist = self.shortest_road_distance(board, ai_color)
@@ -77,6 +86,7 @@ class TakHeuristic:
         score += self._evaluate_inventory(game, ai_color, opponent)
         return score
 
+    # Computes the minimum estimated road completion cost for color across vertical and horizontal axes.
     def shortest_road_distance(
         self, board: Board, color: PlayerColor
     ) -> int:
@@ -85,6 +95,7 @@ class TakHeuristic:
         horizontal = self._astar_connect(costs, board.size, vertical=False)
         return min(vertical, horizontal)
 
+    # Builds a 2D traversal cost grid where friendly road pieces cost 0 and blockers have higher or infinite cost.
     def _build_cost_grid(
         self, board: Board, color: PlayerColor
     ) -> list[list[int]]:
@@ -114,6 +125,7 @@ class TakHeuristic:
 
         return costs
 
+    # Runs A* search from one board edge to the opposite edge using admissible line-minimum suffix heuristics.
     def _astar_connect(
         self, costs: list[list[int]], size: int, vertical: bool
     ) -> int:
@@ -176,6 +188,7 @@ class TakHeuristic:
 
         return INF
 
+    # Scores positional features including standalone flats, road pieces, center control, capstones, walls, and stacks.
     def _evaluate_board_features(
         self,
         board: Board,
@@ -249,6 +262,7 @@ class TakHeuristic:
         ]
         return score
 
+    # Awards a bonus when a player is close to exhausting their remaining pieces for an all-stones win.
     def _evaluate_inventory(
         self,
         game: GameState,

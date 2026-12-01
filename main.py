@@ -19,6 +19,7 @@ from move_generator.generator import (
 from move_generator.move import Move, MoveType
 
 
+# Verifies Team 1 board initialization, stacking, turn switching, and independent state cloning.
 def verify_board_and_state() -> None:
     game = GameState()
     assert game.board.size == 5
@@ -57,6 +58,7 @@ def verify_board_and_state() -> None:
     print("[PASS] Stage 1: Board & GameState (Team 1)")
 
 
+# Verifies opening moves, regular placements, inventory updates, and safe cloning via apply_move.
 def verify_opening_and_placements() -> None:
     game = GameState()
     generator = MoveGenerator()
@@ -97,6 +99,7 @@ def verify_opening_and_placements() -> None:
     print("[PASS] Stage 2: Opening & Placement Moves (Team 1 + Team 2)")
 
 
+# Verifies carry limit, wall flattening, and 100% agreement between MoveGenerator and GameRules.
 def verify_stack_moves_and_rules_sync() -> None:
     game = GameState()
     game.move_number = 6
@@ -172,6 +175,7 @@ def verify_stack_moves_and_rules_sync() -> None:
     )
 
 
+# Verifies road wins, all-stones wins, full-board draws, and stopping move generation on terminal states.
 def verify_win_conditions_and_game_end() -> None:
     wc = WinCondition()
 
@@ -208,6 +212,7 @@ def verify_win_conditions_and_game_end() -> None:
     print("[PASS] Stage 4: Win Conditions & Terminal States (Team 1 + Team 2)")
 
 
+# Returns a readable summary describing how a finished game ended.
 def describe_game_result(game: GameState, win_condition: WinCondition) -> str:
     winner = win_condition.check_win_condition(game)
     if winner is not None:
@@ -223,6 +228,7 @@ def describe_game_result(game: GameState, win_condition: WinCondition) -> str:
     return "STOPPED (max turn limit reached)"
 
 
+# Simulates complete random legal-move games from start to finish as an end-to-end stress test.
 def run_simulated_random_games(
     num_games: int = 3,
     seed: int = 42,
@@ -231,9 +237,8 @@ def run_simulated_random_games(
     rng = random.Random(seed)
     generator = MoveGenerator()
     wc = WinCondition()
-    last_game = GameState()
 
-    print(f"\nRunning {num_games} end-to-end simulated games...")
+    print(f"\nRunning {num_games} end-to-end random games...")
     for game_index in range(1, num_games + 1):
         game = GameState()
 
@@ -250,36 +255,52 @@ def run_simulated_random_games(
         print(
             f"  Game {game_index}: finished in {game.move_number} turns -> {result_text}"
         )
-        last_game = game
 
-    print("\nFinal Board of Last Simulated Game:")
-    last_game.board.display()
-    print("[PASS] Stage 5: End-to-End Simulated Games (Team 1 + Team 2)")
+    print("[PASS] Stage 5: End-to-End Random Games (Team 1 + Team 2)")
 
 
+# Verifies A* road distance, immediate win/block tactics, and exact Alpha-Beta pruning savings.
 def verify_ai_player() -> None:
     heuristic = TakHeuristic()
-    tactical_game = GameState()
-    tactical_game.move_number = 10
-    tactical_game.current_player = PlayerColor.WHITE
+    ai = MinimaxAI(max_depth=2, use_alpha_beta=True)
 
+    # Check 1: Immediate winning road move for WHITE.
+    win_game = GameState()
+    win_game.move_number = 10
+    win_game.current_player = PlayerColor.WHITE
+    for col in range(4):
+        win_game.board.place_piece(
+            2, col, Piece(PlayerColor.WHITE, PieceType.FLAT)
+        )
+    win_game.board.place_piece(0, 0, Piece(PlayerColor.BLACK, PieceType.FLAT))
+
+    assert heuristic.shortest_road_distance(
+        win_game.board, PlayerColor.WHITE
+    ) == 1
+    win_move = ai.choose_move(win_game, PlayerColor.WHITE)
+    assert win_move is not None
+    assert (win_move.row, win_move.col) == (2, 4)
+
+    # Check 2: Blocking opponent's immediate road threat.
+    block_game = GameState()
+    block_game.move_number = 10
+    block_game.current_player = PlayerColor.WHITE
     for row in range(4):
-        tactical_game.board.place_piece(
+        block_game.board.place_piece(
             row, 2, Piece(PlayerColor.BLACK, PieceType.FLAT)
         )
-    tactical_game.board.place_piece(
+    block_game.board.place_piece(
         0, 0, Piece(PlayerColor.WHITE, PieceType.FLAT)
     )
 
     assert heuristic.shortest_road_distance(
-        tactical_game.board, PlayerColor.BLACK
+        block_game.board, PlayerColor.BLACK
     ) == 1
-
-    ai = MinimaxAI(max_depth=2, use_alpha_beta=True)
-    block_move = ai.choose_move(tactical_game, PlayerColor.WHITE)
+    block_move = ai.choose_move(block_game, PlayerColor.WHITE)
     assert block_move is not None
     assert (block_move.row, block_move.col) == (4, 2)
 
+    # Check 3: Plain Minimax vs Alpha-Beta Pruning benchmark (same exact optimal score).
     bench_game = GameState()
     bench_game.move_number = 18
     bench_game.current_player = PlayerColor.WHITE
@@ -301,21 +322,77 @@ def verify_ai_player() -> None:
 
     plain_stats = plain_ai.get_stats()
     ab_stats = ab_ai.get_stats()
-    assert ab_ai.nodes_explored < plain_ai.nodes_explored
 
+    assert ab_ai.nodes_explored < plain_ai.nodes_explored
+    assert ab_ai.pruned_branches > 0
+    assert ab_ai.last_best_score == plain_ai.last_best_score
+
+    reduction_pct = (
+        (1 - ab_ai.nodes_explored / plain_ai.nodes_explored) * 100.0
+    )
     print("\nMinimax vs Alpha-Beta Pruning Benchmark (Depth 2):")
     print(
         f"  Plain Minimax : nodes={plain_stats['nodes_explored']}, "
-        f"time={plain_stats['search_time_sec']}s"
+        f"score={plain_stats['best_score']}, time={plain_stats['search_time_sec']}s"
     )
     print(
         f"  Alpha-Beta    : nodes={ab_stats['nodes_explored']}, "
         f"pruned={ab_stats['pruned_branches']}, "
-        f"time={ab_stats['search_time_sec']}s"
+        f"reduction={reduction_pct:.1f}%, "
+        f"score={ab_stats['best_score']}, time={ab_stats['search_time_sec']}s"
     )
-    print("[PASS] Stage 6: Intelligent AI Player (Team 3)")
+    print("[PASS] Stage 6: Intelligent AI Player & Alpha-Beta (Team 3)")
 
 
+# Runs a complete AI (WHITE) vs Random (BLACK) game to verify full Team 1, 2, and 3 integration.
+def verify_ai_vs_random_match(
+    seed: int = 7,
+    max_turns: int = 80,
+) -> None:
+    rng = random.Random(seed)
+    game = GameState()
+    generator = MoveGenerator()
+    wc = WinCondition()
+    ai = MinimaxAI(max_depth=2, use_alpha_beta=True, time_limit=0.5)
+
+    ai_times: list[float] = []
+    print("\nRunning full AI (WHITE) vs Random (BLACK) integration match...")
+
+    for _ in range(max_turns):
+        legal_moves = generator.get_legal_moves(game)
+        if not legal_moves:
+            break
+
+        if game.current_player == PlayerColor.WHITE:
+            move = ai.choose_move(game, PlayerColor.WHITE)
+            assert move is not None and move in legal_moves
+            ai_times.append(ai.last_search_time)
+        else:
+            move = rng.choice(legal_moves)
+
+        generator.apply_move(game, move, clone=False)
+
+    avg_time = sum(ai_times) / len(ai_times) if ai_times else 0.0
+    result_text = describe_game_result(game, wc)
+    print(
+        f"  Match finished in {game.move_number} turns -> {result_text} "
+        f"(avg AI move time: {avg_time:.3f}s)"
+    )
+    game.board.display()
+    print("[PASS] Stage 7: Full AI vs Random Match (Team 1 + Team 2 + Team 3)")
+
+
+# Prints the remaining stone and capstone inventories for both players.
+def print_inventories(game: GameState) -> None:
+    w = game.players[PlayerColor.WHITE]
+    b = game.players[PlayerColor.BLACK]
+    print(
+        f"WHITE reserve -> stones: {w.stones_remaining}, capstones: {w.capstones_remaining} | "
+        f"BLACK reserve -> stones: {b.stones_remaining}, capstones: {b.capstones_remaining}"
+    )
+
+
+# Launches an interactive console game where a Human (WHITE) plays against MinimaxAI (BLACK).
 def play_human_vs_ai(depth: int = 2, time_limit: float = 3.0) -> None:
     game = GameState()
     generator = MoveGenerator()
@@ -328,6 +405,8 @@ def play_human_vs_ai(depth: int = 2, time_limit: float = 3.0) -> None:
         print(
             f"Turn {game.move_number} | Current Player: {game.current_player.value.upper()}"
         )
+        print_inventories(game)
+
         legal_moves = generator.get_legal_moves(game)
         if not legal_moves:
             break
@@ -336,7 +415,11 @@ def play_human_vs_ai(depth: int = 2, time_limit: float = 3.0) -> None:
             for idx, move in enumerate(legal_moves):
                 print(f"  [{idx}] {move}")
             while True:
-                raw = input("Choose move index (or 'q' to quit): ").strip()
+                try:
+                    raw = input("Choose move index (or 'q' to quit): ").strip()
+                except KeyboardInterrupt:
+                    print("\nGame interrupted.")
+                    return
                 if raw.lower() == "q":
                     return
                 if raw.isdigit() and 0 <= int(raw) < len(legal_moves):
@@ -358,9 +441,54 @@ def play_human_vs_ai(depth: int = 2, time_limit: float = 3.0) -> None:
     print("Game Over ->", describe_game_result(game, wc))
 
 
+# Runs a live AI (WHITE) vs AI (BLACK) match for project demonstration.
+def play_ai_vs_ai(
+    depth: int = 2,
+    time_limit: float = 1.0,
+    max_turns: int = 80,
+) -> None:
+    game = GameState()
+    generator = MoveGenerator()
+    wc = WinCondition()
+    white_ai = MinimaxAI(
+        max_depth=depth, use_alpha_beta=True, time_limit=time_limit
+    )
+    black_ai = MinimaxAI(
+        max_depth=depth, use_alpha_beta=True, time_limit=time_limit
+    )
+
+    print(f"\nStarting AI (WHITE) vs AI (BLACK) [depth={depth}, time_limit={time_limit}s]")
+    for _ in range(max_turns):
+        if generator.is_game_over(game):
+            break
+
+        active_ai = (
+            white_ai if game.current_player == PlayerColor.WHITE else black_ai
+        )
+        move = active_ai.choose_move(game, game.current_player)
+        if move is None:
+            break
+
+        stats = active_ai.get_stats()
+        print(
+            f"Turn {game.move_number:02d} ({game.current_player.value.upper()}): "
+            f"{move} | nodes={stats['nodes_explored']}, "
+            f"pruned={stats['pruned_branches']}, time={stats['search_time_sec']}s"
+        )
+        generator.apply_move(game, move, clone=False)
+
+    game.board.display()
+    print("Game Over ->", describe_game_result(game, wc))
+
+
+# Entry point supporting full verification (default), Human vs AI (--play), and AI vs AI (--ai-vs-ai).
 def main() -> None:
     if "--play" in sys.argv:
         play_human_vs_ai()
+        return
+
+    if "--ai-vs-ai" in sys.argv:
+        play_ai_vs_ai()
         return
 
     print("=" * 60)
@@ -373,6 +501,7 @@ def main() -> None:
     verify_win_conditions_and_game_end()
     run_simulated_random_games(num_games=3, seed=42)
     verify_ai_player()
+    verify_ai_vs_random_match(seed=7)
 
     print("\n" + "=" * 60)
     print("ALL TEAM 1, TEAM 2 & TEAM 3 CHECKS PASSED!")

@@ -1,0 +1,3 @@
+Agent,Games,Wins,Losses,Draws,Win_Rate_Pct,Road_Wins,All_Stones_Wins,Flat_Wins,Avg_Turns,Avg_Move_Time_Sec,Avg_Nodes_Per_Move
+Alpha-Beta Depth 1,10,10,0,0,100.0,10,0,0,9.7,0.0077,48.8
+Alpha-Beta Depth 2,10,10,0,0,100.0,10,0,0,12.3,0.0538,315.6
