@@ -3,8 +3,6 @@ import os
 import random
 from dataclasses import dataclass
 
-from ai_player.heuristic import TakHeuristic
-from ai_player.minimax import MinimaxAI
 from board_representation.board import (
     GameState,
     Piece,
@@ -16,16 +14,36 @@ from move_generator.generator import MoveGenerator
 from move_generator.move import Move
 
 try:
-    import matplotlib.pyplot as plt
-
-    HAS_MATPLOTLIB = True
+    from ai_player.heuristic import Heuristic1, Heuristic2, TakHeuristic
 except ImportError:
-    HAS_MATPLOTLIB = False
+    from ai_player.heuristic import TakHeuristic
+
+    class Heuristic1(TakHeuristic):
+        def __init__(self, win_condition=None) -> None:
+            super().__init__(win_condition=win_condition)
+
+    class Heuristic2(TakHeuristic):
+        def __init__(self, win_condition=None) -> None:
+            super().__init__(
+                win_condition=win_condition,
+                weights={"road_distance": 0.0, "tak_threat": 0.0},
+            )
+
+from ai_player.minimax import MinimaxAI
+
+try:
+    import matplotlib.pyplot as plt
+    import pandas as pd
+    import seaborn as sns
+
+    sns.set_theme(style="whitegrid", context="talk")
+    HAS_VIZ = True
+except ImportError:
+    HAS_VIZ = False
 
 OUTPUT_DIR = "experiment_results"
 
 
-# Holds one row of Plain Minimax vs Alpha-Beta Pruning benchmark metrics.
 @dataclass
 class PruningResult:
     position_name: str
@@ -41,13 +59,11 @@ class PruningResult:
     score_match: bool
 
 
-# Ensures the output directory exists before saving CSV tables and PNG charts.
 def ensure_output_dir() -> str:
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     return OUTPUT_DIR
 
 
-# Classifies how a finished game ended ("road", "all_stones", "flat", "draw", or "stopped").
 def classify_win_reason(game: GameState, wc: WinCondition) -> str:
     winner = wc.check_win_condition(game)
     if winner is not None:
@@ -61,7 +77,6 @@ def classify_win_reason(game: GameState, wc: WinCondition) -> str:
     return "stopped"
 
 
-# Builds Position A: an open midgame board with ~14 empty cells for Depth 1 and 2 benchmarks.
 def build_midgame_position() -> GameState:
     game = GameState()
     game.move_number = 12
@@ -89,7 +104,6 @@ def build_midgame_position() -> GameState:
     return game
 
 
-# Builds Position B: a constrained midgame board with 7 empty cells for Depth 1 and 2 benchmarks.
 def build_constrained_position() -> GameState:
     game = GameState()
     game.move_number = 18
@@ -110,7 +124,6 @@ def build_constrained_position() -> GameState:
     return game
 
 
-# Builds Position C: a tight tactical endgame board suited for Depth 1, 2, and 3 benchmarks.
 def build_endgame_position() -> GameState:
     game = GameState()
     game.move_number = 22
@@ -132,25 +145,33 @@ def build_endgame_position() -> GameState:
     return game
 
 
-# Experiment 1: compares Plain Minimax against Alpha-Beta Pruning across positions and depths.
-def run_experiment_1_pruning() -> list[PruningResult]:
-    print("\n" + "=" * 72)
-    print("EXPERIMENT 1: Plain Minimax vs. Alpha-Beta Pruning")
-    print("=" * 72)
-
-    generator = MoveGenerator()
-    test_cases = [
+def _benchmark_positions() -> list[tuple[str, GameState, list[int]]]:
+    return [
         ("Midgame (Open)", build_midgame_position(), [1, 2]),
         ("Midgame (Constrained)", build_constrained_position(), [1, 2]),
         ("Tactical Endgame", build_endgame_position(), [1, 2, 3]),
     ]
 
+
+# Experiment 1: Plain Minimax vs. Alpha-Beta Pruning using Heuristic1.
+def run_experiment_1_pruning() -> list[PruningResult]:
+    print("\n" + "=" * 72)
+    print("EXPERIMENT 1: Plain Minimax vs. Alpha-Beta Pruning (Heuristic 1)")
+    print("=" * 72)
+
+    generator = MoveGenerator()
+    h1 = Heuristic1()
     results: list[PruningResult] = []
-    for name, game, depths in test_cases:
+
+    for name, game, depths in _benchmark_positions():
         num_moves = len(generator.get_legal_moves(game))
         for depth in depths:
-            plain_ai = MinimaxAI(max_depth=depth, use_alpha_beta=False)
-            ab_ai = MinimaxAI(max_depth=depth, use_alpha_beta=True)
+            plain_ai = MinimaxAI(
+                max_depth=depth, use_alpha_beta=False, evaluator=h1
+            )
+            ab_ai = MinimaxAI(
+                max_depth=depth, use_alpha_beta=True, evaluator=h1
+            )
 
             plain_ai.choose_move(game, PlayerColor.WHITE)
             ab_ai.choose_move(game, PlayerColor.WHITE)
@@ -165,9 +186,9 @@ def run_experiment_1_pruning() -> list[PruningResult]:
                 if ab_ai.last_search_time > 0
                 else 1.0
             )
-            score_match = abs(
-                plain_ai.last_best_score - ab_ai.last_best_score
-            ) < 1e-6
+            score_match = (
+                abs(plain_ai.last_best_score - ab_ai.last_best_score) < 1e-6
+            )
 
             row = PruningResult(
                 position_name=name,
@@ -228,7 +249,58 @@ def run_experiment_1_pruning() -> list[PruningResult]:
     return results
 
 
-# Plays a single match between MinimaxAI and a Random opponent and returns match statistics.
+# Experiment 2: Heuristic 1 (A* + Features) vs. Heuristic 2 (Features Only) on fixed positions.
+def run_experiment_2_h1_vs_h2_positions() -> list[dict[str, object]]:
+    print("\n" + "=" * 72)
+    print("EXPERIMENT 2: Heuristic 1 (A* + Features) vs. Heuristic 2 (Features Only)")
+    print("=" * 72)
+
+    h1 = Heuristic1()
+    h2 = Heuristic2()
+    rows: list[dict[str, object]] = []
+
+    for name, game, depths in _benchmark_positions():
+        for depth in depths:
+            ai_h1 = MinimaxAI(
+                max_depth=depth, use_alpha_beta=True, evaluator=h1
+            )
+            ai_h2 = MinimaxAI(
+                max_depth=depth, use_alpha_beta=True, evaluator=h2
+            )
+
+            move_h1 = ai_h1.choose_move(game, PlayerColor.WHITE)
+            move_h2 = ai_h2.choose_move(game, PlayerColor.WHITE)
+
+            same_move = str(move_h1) == str(move_h2)
+            row = {
+                "Position": name,
+                "Depth": depth,
+                "H1_Move": str(move_h1),
+                "H2_Move": str(move_h2),
+                "Same_Move": same_move,
+                "H1_Nodes": ai_h1.nodes_explored,
+                "H2_Nodes": ai_h2.nodes_explored,
+                "H1_Pruned": ai_h1.pruned_branches,
+                "H2_Pruned": ai_h2.pruned_branches,
+                "H1_Time_Sec": round(ai_h1.last_search_time, 4),
+                "H2_Time_Sec": round(ai_h2.last_search_time, 4),
+            }
+            rows.append(row)
+            print(
+                f"  {name:<22} | D={depth} | H1_Nodes={row['H1_Nodes']:>4} "
+                f"({row['H1_Time_Sec']:.4f}s) | H2_Nodes={row['H2_Nodes']:>4} "
+                f"({row['H2_Time_Sec']:.4f}s) | SameMove={same_move}"
+            )
+
+    csv_path = os.path.join(OUTPUT_DIR, "exp2_h1_vs_h2_positions.csv")
+    with open(csv_path, "w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
+        writer.writeheader()
+        writer.writerows(rows)
+    print(f"  -> Saved CSV: {csv_path}")
+    return rows
+
+
 def _play_ai_vs_random_game(
     ai: MinimaxAI,
     ai_color: PlayerColor,
@@ -277,21 +349,30 @@ def _play_ai_vs_random_game(
     }
 
 
-# Experiment 2: evaluates AI (Depth 1 and Depth 2) against a Random Agent over balanced colors.
-def run_experiment_2_vs_random(games_per_config: int = 10) -> list[dict[str, object]]:
+# Experiment 3: Evaluates Heuristic 1 and Heuristic 2 (with Alpha-Beta) against Random Agent.
+def run_experiment_3_vs_random(
+    games_per_config: int = 10,
+) -> list[dict[str, object]]:
     print("\n" + "=" * 72)
-    print(f"EXPERIMENT 2: MinimaxAI vs. Random Agent ({games_per_config} games/config)")
+    print(
+        f"EXPERIMENT 3: H1 vs. H2 with Alpha-Beta vs. Random ({games_per_config} games/config)"
+    )
     print("=" * 72)
 
     configs = [
-        ("Alpha-Beta Depth 1", 1, None),
-        ("Alpha-Beta Depth 2", 2, 0.4),
+        ("H1 (A*+Feat) D1", Heuristic1(), 1, None),
+        ("H2 (Feat) D1", Heuristic2(), 1, None),
+        ("H1 (A*+Feat) D2", Heuristic1(), 2, 0.4),
+        ("H2 (Feat) D2", Heuristic2(), 2, 0.4),
     ]
 
     summaries: list[dict[str, object]] = []
-    for label, depth, time_limit in configs:
+    for label, evaluator, depth, time_limit in configs:
         ai = MinimaxAI(
-            max_depth=depth, use_alpha_beta=True, time_limit=time_limit
+            max_depth=depth,
+            use_alpha_beta=True,
+            time_limit=time_limit,
+            evaluator=evaluator,
         )
         wins = losses = draws = 0
         road_wins = all_stones_wins = flat_wins = 0
@@ -321,6 +402,8 @@ def run_experiment_2_vs_random(games_per_config: int = 10) -> list[dict[str, obj
 
         summary = {
             "Agent": label,
+            "Heuristic": "Heuristic 1 (A*)" if "H1" in label else "Heuristic 2 (No A*)",
+            "Depth": depth,
             "Games": games_per_config,
             "Wins": wins,
             "Losses": losses,
@@ -335,13 +418,13 @@ def run_experiment_2_vs_random(games_per_config: int = 10) -> list[dict[str, obj
         }
         summaries.append(summary)
         print(
-            f"  {label:<20} | W-L-D: {wins}-{losses}-{draws} "
+            f"  {label:<18} | W-L-D: {wins}-{losses}-{draws} "
             f"({summary['Win_Rate_Pct']}%) | Road={road_wins}, "
             f"AllStones={all_stones_wins}, Flat={flat_wins} | "
             f"AvgTurns={summary['Avg_Turns']} | AvgTime={summary['Avg_Move_Time_Sec']}s"
         )
 
-    csv_path = os.path.join(OUTPUT_DIR, "exp2_ai_vs_random.csv")
+    csv_path = os.path.join(OUTPUT_DIR, "exp3_ai_vs_random.csv")
     with open(csv_path, "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=list(summaries[0].keys()))
         writer.writeheader()
@@ -350,7 +433,6 @@ def run_experiment_2_vs_random(games_per_config: int = 10) -> list[dict[str, obj
     return summaries
 
 
-# Plays a paired head-to-head match between two MinimaxAI agents from a fixed opening.
 def _play_head_to_head(
     white_ai: MinimaxAI,
     black_ai: MinimaxAI,
@@ -361,7 +443,6 @@ def _play_head_to_head(
     generator = MoveGenerator()
     wc = WinCondition()
 
-    # Apply the two opening moves to guarantee distinct, fair paired games.
     generator.apply_move(game, Move.opening(*opening_cells[0]), clone=False)
     generator.apply_move(game, Move.opening(*opening_cells[1]), clone=False)
 
@@ -385,305 +466,402 @@ def _play_head_to_head(
     return "DRAW", game.move_number, reason
 
 
-# Experiment 3: ablation study comparing Full A* Heuristic against Basic Heuristic (no A* road term).
-def run_experiment_3_heuristic_ablation() -> dict[str, object]:
+# Experiment 4: Direct Head-to-Head between Heuristic 1 and Heuristic 2.
+def run_experiment_4_heuristic_ablation() -> dict[str, object]:
     print("\n" + "=" * 72)
-    print("EXPERIMENT 3: Heuristic Ablation (Full A* vs. Basic No-A* Heuristic)")
+    print("EXPERIMENT 4: Head-to-Head Ablation (Heuristic 1 vs. Heuristic 2)")
     print("=" * 72)
 
-    full_heuristic = TakHeuristic()
-    basic_heuristic = TakHeuristic(
-        weights={"road_distance": 0.0, "tak_threat": 0.0}
-    )
-
-    full_ai = MinimaxAI(
+    h1_ai = MinimaxAI(
         max_depth=2,
         use_alpha_beta=True,
         time_limit=0.35,
-        evaluator=full_heuristic,
+        evaluator=Heuristic1(),
     )
-    basic_ai = MinimaxAI(
+    h2_ai = MinimaxAI(
         max_depth=2,
         use_alpha_beta=True,
         time_limit=0.35,
-        evaluator=basic_heuristic,
+        evaluator=Heuristic2(),
     )
 
-    # Three distinct openings played twice (swapping WHITE/BLACK) = 6 paired games.
     openings = [
         ((0, 0), (4, 4)),
         ((0, 4), (4, 0)),
         ((0, 2), (4, 2)),
     ]
 
-    full_wins = basic_wins = draws = 0
+    h1_wins = h2_wins = draws = 0
     match_logs: list[dict[str, object]] = []
 
     for idx, opening in enumerate(openings, start=1):
-        # Game A: Full A* plays WHITE, Basic plays BLACK.
-        winner_a, turns_a, reason_a = _play_head_to_head(
-            full_ai, basic_ai, opening
-        )
+        winner_a, turns_a, reason_a = _play_head_to_head(h1_ai, h2_ai, opening)
         if winner_a == "WHITE":
-            full_wins += 1
-            res_a = "Full_AStar"
+            h1_wins += 1
+            res_a = "Heuristic_1"
         elif winner_a == "BLACK":
-            basic_wins += 1
-            res_a = "Basic_No_AStar"
+            h2_wins += 1
+            res_a = "Heuristic_2"
         else:
             draws += 1
             res_a = "Draw"
         match_logs.append(
             {
                 "Opening_ID": idx,
-                "White": "Full_AStar",
-                "Black": "Basic_No_AStar",
+                "Matchup": f"Op{idx}: H1(W) vs H2(B)",
+                "White": "Heuristic_1",
+                "Black": "Heuristic_2",
                 "Winner": res_a,
                 "Turns": turns_a,
                 "Reason": reason_a,
             }
         )
         print(
-            f"  Opening {idx} (Full=W vs Basic=B): Winner={res_a:<14} "
+            f"  Opening {idx} (H1=W vs H2=B): Winner={res_a:<12} "
             f"in {turns_a:>2} turns ({reason_a})"
         )
 
-        # Game B: Basic plays WHITE, Full A* plays BLACK.
-        winner_b, turns_b, reason_b = _play_head_to_head(
-            basic_ai, full_ai, opening
-        )
+        winner_b, turns_b, reason_b = _play_head_to_head(h2_ai, h1_ai, opening)
         if winner_b == "BLACK":
-            full_wins += 1
-            res_b = "Full_AStar"
+            h1_wins += 1
+            res_b = "Heuristic_1"
         elif winner_b == "WHITE":
-            basic_wins += 1
-            res_b = "Basic_No_AStar"
+            h2_wins += 1
+            res_b = "Heuristic_2"
         else:
             draws += 1
             res_b = "Draw"
         match_logs.append(
             {
                 "Opening_ID": idx,
-                "White": "Basic_No_AStar",
-                "Black": "Full_AStar",
+                "Matchup": f"Op{idx}: H2(W) vs H1(B)",
+                "White": "Heuristic_2",
+                "Black": "Heuristic_1",
                 "Winner": res_b,
                 "Turns": turns_b,
                 "Reason": reason_b,
             }
         )
         print(
-            f"  Opening {idx} (Basic=W vs Full=B): Winner={res_b:<14} "
+            f"  Opening {idx} (H2=W vs H1=B): Winner={res_b:<12} "
             f"in {turns_b:>2} turns ({reason_b})"
         )
 
-    csv_path = os.path.join(OUTPUT_DIR, "exp3_heuristic_ablation.csv")
+    csv_path = os.path.join(OUTPUT_DIR, "exp4_h1_vs_h2_head_to_head.csv")
     with open(csv_path, "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=list(match_logs[0].keys()))
         writer.writeheader()
         writer.writerows(match_logs)
 
     summary = {
-        "full_astar_wins": full_wins,
-        "basic_no_astar_wins": basic_wins,
+        "h1_wins": h1_wins,
+        "h2_wins": h2_wins,
         "draws": draws,
         "total_games": len(match_logs),
+        "matches": match_logs,
     }
     print(
-        f"  Summary -> Full A* Wins: {full_wins} | "
-        f"Basic Wins: {basic_wins} | Draws: {draws}"
+        f"  Summary -> Heuristic 1 Wins: {h1_wins} | "
+        f"Heuristic 2 Wins: {h2_wins} | Draws: {draws}"
     )
     print(f"  -> Saved CSV: {csv_path}")
     return summary
 
 
-# Generates 300-DPI PNG charts summarizing all three experiments for the project report.
-def generate_charts(
+def save_report_summary_csv(
     exp1: list[PruningResult],
     exp2: list[dict[str, object]],
-    exp3: dict[str, object],
+    exp3: list[dict[str, object]],
+    exp4: dict[str, object],
 ) -> None:
-    if not HAS_MATPLOTLIB:
-        print("\n[INFO] matplotlib not installed; skipped PNG charts (CSVs saved).")
+    avg_reduction = (
+        sum(r.node_reduction_pct for r in exp1) / len(exp1) if exp1 else 0.0
+    )
+    max_reduction = (
+        max(r.node_reduction_pct for r in exp1) if exp1 else 0.0
+    )
+    avg_speedup = sum(r.speedup for r in exp1) / len(exp1) if exp1 else 1.0
+    same_move_rate = (
+        sum(1 for r in exp2 if bool(r["Same_Move"])) / len(exp2) * 100.0
+        if exp2
+        else 0.0
+    )
+
+    h1_turns = [
+        float(r["Avg_Turns"]) for r in exp3 if "H1" in str(r["Agent"])
+    ]
+    h2_turns = [
+        float(r["Avg_Turns"]) for r in exp3 if "H2" in str(r["Agent"])
+    ]
+
+    summary_rows = [
+        {
+            "Metric": "Avg Node Reduction (Alpha-Beta vs Plain Minimax)",
+            "Value": f"{avg_reduction:.1f}%",
+        },
+        {
+            "Metric": "Max Node Reduction (Alpha-Beta vs Plain Minimax)",
+            "Value": f"{max_reduction:.1f}%",
+        },
+        {
+            "Metric": "Avg Search Speedup (Plain Time / Alpha-Beta Time)",
+            "Value": f"{avg_speedup:.2f}x",
+        },
+        {
+            "Metric": "Same Move Agreement Rate (H1 vs H2 on Fixed Positions)",
+            "Value": f"{same_move_rate:.1f}%",
+        },
+        {
+            "Metric": "Avg Turns to Finish vs Random (H1 / H2)",
+            "Value": (
+                f"{sum(h1_turns)/len(h1_turns):.1f} / "
+                f"{sum(h2_turns)/len(h2_turns):.1f}"
+                if h1_turns and h2_turns
+                else "N/A"
+            ),
+        },
+        {
+            "Metric": "Head-to-Head Record (H1 Wins - H2 Wins - Draws)",
+            "Value": (
+                f"{exp4['h1_wins']}-{exp4['h2_wins']}-{exp4['draws']} "
+                f"(out of {exp4['total_games']})"
+            ),
+        },
+    ]
+
+    csv_path = os.path.join(OUTPUT_DIR, "report_summary_metrics.csv")
+    with open(csv_path, "w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=["Metric", "Value"])
+        writer.writeheader()
+        writer.writerows(summary_rows)
+    print(f"  -> Saved Report Summary CSV: {csv_path}")
+
+
+def generate_sns_charts(
+    exp1: list[PruningResult],
+    exp2: list[dict[str, object]],
+    exp3: list[dict[str, object]],
+    exp4: dict[str, object],
+) -> None:
+    if not HAS_VIZ:
+        print(
+            "\n[INFO] seaborn/pandas/matplotlib not installed; skipped SNS charts."
+        )
         return
 
-    # Chart 1: Plain Minimax vs Alpha-Beta (Nodes Explored & Search Time).
-    labels = [f"{r.position_name}\n(D={r.depth})" for r in exp1]
-    x = list(range(len(labels)))
-    width = 0.36
+    # 1. SNS Chart: Plain Minimax vs Alpha-Beta (Nodes & Time).
+    df1 = pd.DataFrame(
+        [
+            {
+                "Case": f"{r.position_name}\n(D={r.depth})",
+                "Plain Minimax": r.plain_nodes,
+                "Alpha-Beta": r.ab_nodes,
+                "Plain Time (s)": r.plain_time_sec,
+                "AB Time (s)": r.ab_time_sec,
+                "Reduction": f"-{r.node_reduction_pct:.0f}%",
+            }
+            for r in exp1
+        ]
+    )
+    nodes_long = df1.melt(
+        id_vars=["Case", "Reduction"],
+        value_vars=["Plain Minimax", "Alpha-Beta"],
+        var_name="Algorithm",
+        value_name="Nodes Explored",
+    )
+    times_long = df1.melt(
+        id_vars=["Case"],
+        value_vars=["Plain Time (s)", "AB Time (s)"],
+        var_name="Algorithm",
+        value_name="Search Time (s)",
+    )
 
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(15, 5.8))
+    fig.suptitle(
+        "Experiment 1 (Seaborn): Plain Minimax vs. Alpha-Beta Pruning",
+        fontsize=14,
+        fontweight="bold",
+    )
+
+    sns.barplot(
+        data=nodes_long,
+        x="Case",
+        y="Nodes Explored",
+        hue="Algorithm",
+        palette=["#e76f51", "#2a9d8f"],
+        ax=ax1,
+    )
+    ax1.set_title("Nodes Explored (Lower is Better)")
+    ax1.tick_params(axis="x", labelsize=9)
+    ax1.legend(title="Search Method")
+
+    sns.barplot(
+        data=times_long,
+        x="Case",
+        y="Search Time (s)",
+        hue="Algorithm",
+        palette=["#e76f51", "#2a9d8f"],
+        ax=ax2,
+    )
+    ax2.set_title("Execution Time in Seconds (Lower is Better)")
+    ax2.tick_params(axis="x", labelsize=9)
+    ax2.legend(title="Timing")
+
+    plt.tight_layout()
+    c1 = os.path.join(OUTPUT_DIR, "chart1_minimax_vs_alphabeta.png")
+    plt.savefig(c1, dpi=300)
+    plt.close(fig)
+
+    # 2. SNS Chart: Heuristic 1 vs Heuristic 2 on Fixed Positions.
+    df2 = pd.DataFrame(exp2)
+    df2["Case"] = df2["Position"] + "\n(D=" + df2["Depth"].astype(str) + ")"
+    h_nodes_long = df2.melt(
+        id_vars=["Case"],
+        value_vars=["H1_Nodes", "H2_Nodes"],
+        var_name="Heuristic",
+        value_name="Nodes Explored",
+    )
+    h_time_long = df2.melt(
+        id_vars=["Case"],
+        value_vars=["H1_Time_Sec", "H2_Time_Sec"],
+        var_name="Heuristic",
+        value_name="Time (s)",
+    )
+
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(15, 5.8))
+    fig.suptitle(
+        "Experiment 2 (Seaborn): Heuristic 1 (A* + Features) vs. Heuristic 2 (Features Only)",
+        fontsize=14,
+        fontweight="bold",
+    )
+
+    sns.barplot(
+        data=h_nodes_long,
+        x="Case",
+        y="Nodes Explored",
+        hue="Heuristic",
+        palette=["#1d3557", "#457b9d"],
+        ax=ax1,
+    )
+    ax1.set_title("Nodes Explored per Heuristic")
+    ax1.tick_params(axis="x", labelsize=9)
+
+    sns.barplot(
+        data=h_time_long,
+        x="Case",
+        y="Time (s)",
+        hue="Heuristic",
+        palette=["#1d3557", "#457b9d"],
+        ax=ax2,
+    )
+    ax2.set_title("Search Time per Heuristic (s)")
+    ax2.tick_params(axis="x", labelsize=9)
+
+    plt.tight_layout()
+    c2 = os.path.join(OUTPUT_DIR, "chart2_h1_vs_h2_search.png")
+    plt.savefig(c2, dpi=300)
+    plt.close(fig)
+
+    # 3. SNS Chart: H1 vs H2 Against Random Agent (Win Rate & Avg Turns).
+    df3 = pd.DataFrame(exp3)
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 5.5))
     fig.suptitle(
-        "Experiment 1: Plain Minimax vs. Alpha-Beta Pruning Efficiency",
-        fontsize=13,
+        "Experiment 3 (Seaborn): H1 vs. H2 Performance Against Random Agent",
+        fontsize=14,
         fontweight="bold",
     )
 
-    plain_nodes = [r.plain_nodes for r in exp1]
-    ab_nodes = [r.ab_nodes for r in exp1]
-    ax1.bar(
-        [i - width / 2 for i in x],
-        plain_nodes,
-        width,
-        label="Plain Minimax",
-        color="#d95f5f",
+    sns.barplot(
+        data=df3,
+        x="Agent",
+        y="Win_Rate_Pct",
+        hue="Heuristic",
+        dodge=False,
+        palette=["#2a9d8f", "#f4a261"],
+        ax=ax1,
     )
-    ax1.bar(
-        [i + width / 2 for i in x],
-        ab_nodes,
-        width,
-        label="Alpha-Beta Pruning",
-        color="#2a9d8f",
-    )
-    for i, r in enumerate(exp1):
-        top = max(r.plain_nodes, r.ab_nodes)
-        ax1.text(
-            i,
-            top * 1.03,
-            f"-{r.node_reduction_pct:.0f}%",
-            ha="center",
-            fontsize=8.5,
-            fontweight="bold",
-            color="#1d3557",
-        )
-    ax1.set_title("Nodes Explored (Lower is Better)")
-    ax1.set_ylabel("Nodes")
-    ax1.set_xticks(x)
-    ax1.set_xticklabels(labels, fontsize=8)
-    ax1.legend()
-    ax1.grid(axis="y", linestyle="--", alpha=0.4)
-
-    plain_times = [r.plain_time_sec for r in exp1]
-    ab_times = [r.ab_time_sec for r in exp1]
-    ax2.bar(
-        [i - width / 2 for i in x],
-        plain_times,
-        width,
-        label="Plain Minimax",
-        color="#d95f5f",
-    )
-    ax2.bar(
-        [i + width / 2 for i in x],
-        ab_times,
-        width,
-        label="Alpha-Beta Pruning",
-        color="#2a9d8f",
-    )
-    ax2.set_title("Search Time in Seconds (Lower is Better)")
-    ax2.set_ylabel("Seconds")
-    ax2.set_xticks(x)
-    ax2.set_xticklabels(labels, fontsize=8)
-    ax2.legend()
-    ax2.grid(axis="y", linestyle="--", alpha=0.4)
-
-    plt.tight_layout()
-    chart1_path = os.path.join(OUTPUT_DIR, "chart1_minimax_vs_alphabeta.png")
-    plt.savefig(chart1_path, dpi=300)
-    plt.close(fig)
-
-    # Chart 2: AI vs Random Win Rate & Win Type Breakdown.
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12, 4.8))
-    fig.suptitle(
-        "Experiment 2: MinimaxAI Performance Against Random Agent",
-        fontsize=13,
-        fontweight="bold",
-    )
-
-    agents = [str(s["Agent"]) for s in exp2]
-    win_rates = [float(s["Win_Rate_Pct"]) for s in exp2]
-    bars = ax1.bar(agents, win_rates, color=["#457b9d", "#1d3557"], width=0.5)
     ax1.set_ylim(0, 115)
-    ax1.set_ylabel("Win Rate (%)")
-    ax1.set_title("Overall Win Rate vs. Random Agent")
-    for bar, rate in zip(bars, win_rates):
-        ax1.text(
-            bar.get_x() + bar.get_width() / 2,
-            rate + 3,
-            f"{rate:.1f}%",
-            ha="center",
-            fontweight="bold",
-        )
-    ax1.grid(axis="y", linestyle="--", alpha=0.4)
+    ax1.set_title("Win Rate (%) vs. Random")
+    ax1.tick_params(axis="x", labelsize=9)
 
-    road_vals = [int(s["Road_Wins"]) for s in exp2]
-    stone_vals = [int(s["All_Stones_Wins"]) for s in exp2]
-    flat_vals = [int(s["Flat_Wins"]) for s in exp2]
-    ax2.bar(agents, road_vals, label="Road Win", color="#2a9d8f", width=0.5)
-    ax2.bar(
-        agents,
-        stone_vals,
-        bottom=road_vals,
-        label="All-Stones Win",
-        color="#e9c46a",
-        width=0.5,
+    sns.barplot(
+        data=df3,
+        x="Agent",
+        y="Avg_Turns",
+        hue="Heuristic",
+        dodge=False,
+        palette=["#2a9d8f", "#f4a261"],
+        ax=ax2,
     )
-    bottom_flat = [r + s for r, s in zip(road_vals, stone_vals)]
-    ax2.bar(
-        agents,
-        flat_vals,
-        bottom=bottom_flat,
-        label="Flat Score Win",
-        color="#f4a261",
-        width=0.5,
-    )
-    ax2.set_ylabel("Number of Wins")
-    ax2.set_title("Win Condition Breakdown")
-    ax2.legend()
-    ax2.grid(axis="y", linestyle="--", alpha=0.4)
+    ax2.set_title("Average Turns per Game (Lower = Faster Finish)")
+    ax2.tick_params(axis="x", labelsize=9)
 
     plt.tight_layout()
-    chart2_path = os.path.join(OUTPUT_DIR, "chart2_ai_vs_random.png")
-    plt.savefig(chart2_path, dpi=300)
+    c3 = os.path.join(OUTPUT_DIR, "chart3_ai_vs_random.png")
+    plt.savefig(c3, dpi=300)
     plt.close(fig)
 
-    # Chart 3: Heuristic Ablation Head-to-Head Results.
-    fig, ax = plt.subplots(figsize=(7.5, 4.5))
-    categories = ["Full A* Heuristic", "Basic Heuristic (No A*)", "Draws"]
-    counts = [
-        int(exp3["full_astar_wins"]),
-        int(exp3["basic_no_astar_wins"]),
-        int(exp3["draws"]),
-    ]
-    colors = ["#2a9d8f", "#e76f51", "#8d99ae"]
-    bars = ax.bar(categories, counts, color=colors, width=0.5)
-    ax.set_ylim(0, max(counts + [1]) + 1.5)
-    ax.set_ylabel("Games")
-    ax.set_title(
-        f"Experiment 3: Heuristic Ablation ({exp3['total_games']} Paired Matches, Depth 2)",
+    # 4. SNS Chart: Head-to-Head Ablation (Wins & Turns per Match).
+    df4 = pd.DataFrame(exp4["matches"])
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 5.2))
+    fig.suptitle(
+        "Experiment 4 (Seaborn): Head-to-Head Ablation (Heuristic 1 vs. Heuristic 2)",
+        fontsize=14,
         fontweight="bold",
     )
-    for bar, val in zip(bars, counts):
-        ax.text(
-            bar.get_x() + bar.get_width() / 2,
-            val + 0.15,
-            str(val),
-            ha="center",
-            fontweight="bold",
-            fontsize=11,
-        )
-    ax.grid(axis="y", linestyle="--", alpha=0.4)
+
+    sns.countplot(
+        data=df4,
+        x="Winner",
+        hue="Winner",
+        legend=False,
+        palette="Set2",
+        ax=ax1,
+    )
+    ax1.set_title(
+        f"Match Wins ({exp4['total_games']} Paired Games, Depth 2)"
+    )
+
+    sns.barplot(
+        data=df4,
+        x="Matchup",
+        y="Turns",
+        hue="Winner",
+        dodge=False,
+        palette="Set2",
+        ax=ax2,
+    )
+    ax2.set_title("Turns per Head-to-Head Game")
+    ax2.tick_params(axis="x", labelsize=8, rotation=20)
 
     plt.tight_layout()
-    chart3_path = os.path.join(OUTPUT_DIR, "chart3_heuristic_ablation.png")
-    plt.savefig(chart3_path, dpi=300)
+    c4 = os.path.join(OUTPUT_DIR, "chart4_heuristic_ablation.png")
+    plt.savefig(c4, dpi=300)
     plt.close(fig)
 
-    print("\nSaved Report Charts:")
-    print(f"  - {chart1_path}")
-    print(f"  - {chart2_path}")
-    print(f"  - {chart3_path}")
+    print("\nSaved Seaborn Report Charts:")
+    print(f"  - {c1}")
+    print(f"  - {c2}")
+    print(f"  - {c3}")
+    print(f"  - {c4}")
 
 
-# Runs the full experiment suite and exports CSV datasets and high-resolution charts.
 def main() -> None:
     ensure_output_dir()
     print("=" * 72)
-    print("TAK AI PLAYER - EXPERIMENTAL EVALUATION & BENCHMARK SUITE")
+    print("TAK AI PLAYER - FULL ALGORITHMIC BENCHMARK & SEABORN SUITE")
     print("=" * 72)
 
     exp1_results = run_experiment_1_pruning()
-    exp2_results = run_experiment_2_vs_random(games_per_config=10)
-    exp3_results = run_experiment_3_heuristic_ablation()
-    generate_charts(exp1_results, exp2_results, exp3_results)
+    exp2_results = run_experiment_2_h1_vs_h2_positions()
+    exp3_results = run_experiment_3_vs_random(games_per_config=10)
+    exp4_results = run_experiment_4_heuristic_ablation()
+    save_report_summary_csv(
+        exp1_results, exp2_results, exp3_results, exp4_results
+    )
+    generate_sns_charts(
+        exp1_results, exp2_results, exp3_results, exp4_results
+    )
 
     print("\n" + "=" * 72)
     print(f"ALL EXPERIMENTS COMPLETED! Outputs saved in '{OUTPUT_DIR}/'.")

@@ -1,0 +1,7 @@
+Opening_ID,Matchup,White,Black,Winner,Turns,Reason
+1,Op1: H1(W) vs H2(B),Heuristic_1,Heuristic_2,Heuristic_1,21,road
+1,Op1: H2(W) vs H1(B),Heuristic_2,Heuristic_1,Draw,72,stopped
+2,Op2: H1(W) vs H2(B),Heuristic_1,Heuristic_2,Heuristic_1,21,road
+2,Op2: H2(W) vs H1(B),Heuristic_2,Heuristic_1,Heuristic_2,31,road
+3,Op3: H1(W) vs H2(B),Heuristic_1,Heuristic_2,Draw,72,stopped
+3,Op3: H2(W) vs H1(B),Heuristic_2,Heuristic_1,Heuristic_1,28,road

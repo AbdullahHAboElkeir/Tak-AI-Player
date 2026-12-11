@@ -14,14 +14,17 @@ from move_generator.generator import MoveGenerator
 from move_generator.move import Move, MoveType
 
 
-# Internal exception raised when iterative deepening exceeds the configured time limit.
 class SearchTimeout(Exception):
-    pass
+    """Raised internally when iterative deepening reaches its time budget."""
 
 
-# Intelligent Tak agent powered by Minimax search, Alpha-Beta pruning, move ordering, and iterative deepening.
 class MinimaxAI:
-    # Initializes search depth, pruning/time settings, helper modules, and search performance counters.
+    """
+    Adversarial search agent for Tak using Minimax, optional Alpha-Beta pruning,
+    static move ordering, and time-bounded iterative deepening.
+    Supports any evaluator (such as Heuristic1 or Heuristic2).
+    """
+
     def __init__(
         self,
         max_depth: int = 3,
@@ -48,16 +51,21 @@ class MinimaxAI:
             else TakHeuristic(win_condition=self.win_condition)
         )
 
+        # Search telemetry counters reset on each choose_move call.
         self.nodes_explored: int = 0
         self.pruned_branches: int = 0
         self.last_search_time: float = 0.0
         self.last_depth_completed: int = 0
         self.last_best_score: float = 0.0
 
-    # Selects the best legal Move for ai_color using fixed-depth search or time-limited iterative deepening.
     def choose_move(
         self, game: GameState, ai_color: Optional[PlayerColor] = None
     ) -> Optional[Move]:
+        """
+        Selects the best legal Move for ai_color.
+        Uses fixed-depth search when time_limit is None, or iterative deepening
+        (depth 1 -> max_depth) when a time_limit is set.
+        """
         start_time = time.perf_counter()
         self.nodes_explored = 0
         self.pruned_branches = 0
@@ -96,6 +104,7 @@ class MinimaxAI:
                     self.last_best_score = candidate_score
                     self.last_depth_completed = depth
 
+                    # Prioritize the best move found so far at the next depth.
                     ordered_moves.remove(best_move)
                     ordered_moves.insert(0, best_move)
 
@@ -107,8 +116,8 @@ class MinimaxAI:
         self.last_search_time = time.perf_counter() - start_time
         return best_move
 
-    # Returns performance statistics collected during the most recent choose_move search.
     def get_stats(self) -> dict[str, object]:
+        """Returns search performance metrics from the most recent move choice."""
         return {
             "nodes_explored": self.nodes_explored,
             "pruned_branches": self.pruned_branches,
@@ -118,7 +127,6 @@ class MinimaxAI:
             "alpha_beta_enabled": self.use_alpha_beta,
         }
 
-    # Evaluates all ordered root moves at the requested search depth and returns the best (move, score) pair.
     def _search_root(
         self,
         game: GameState,
@@ -127,6 +135,7 @@ class MinimaxAI:
         depth: int,
         deadline: Optional[float],
     ) -> tuple[Move, float]:
+        """Evaluates root moves for the maximizing AI player and updates alpha."""
         alpha = -math.inf
         beta = math.inf
         best_score = -math.inf
@@ -152,7 +161,6 @@ class MinimaxAI:
 
         return best_move, best_score
 
-    # Recursively runs Minimax with optional Alpha-Beta pruning without redundant terminal state checks.
     def _minimax(
         self,
         game: GameState,
@@ -163,6 +171,10 @@ class MinimaxAI:
         ai_color: PlayerColor,
         deadline: Optional[float],
     ) -> float:
+        """
+        Recursive Minimax search with optional Alpha-Beta pruning.
+        Terminal win/loss states prefer faster wins/slower losses via +/- depth.
+        """
         self._check_timeout(deadline)
         self.nodes_explored += 1
 
@@ -180,7 +192,6 @@ class MinimaxAI:
                 game, ai_color, check_terminal=False
             )
 
-        # Generate moves directly since terminal win/full-board states were already checked above.
         if game.move_number < 2:
             legal_moves = self.move_generator.generate_opening_moves(game)
         else:
@@ -241,10 +252,10 @@ class MinimaxAI:
                     break
         return value
 
-    # Sorts legal moves from most to least promising to maximize Alpha-Beta pruning cutoffs.
     def _order_moves(
         self, game: GameState, moves: list[Move]
     ) -> list[Move]:
+        """Orders candidate moves descending by priority to improve Alpha-Beta cutoffs."""
         center = (game.board.size - 1) / 2.0
         return sorted(
             moves,
@@ -252,10 +263,10 @@ class MinimaxAI:
             reverse=True,
         )
 
-    # Assigns a fast heuristic priority score to a single move for move ordering.
     def _move_priority(
         self, game: GameState, move: Move, center: float
     ) -> float:
+        """Scores a move's static ordering priority (corners on opening, center/attacks later)."""
         dist_from_center = abs(move.row - center) + abs(move.col - center)
 
         if move.move_type == MoveType.OPENING:
@@ -286,7 +297,7 @@ class MinimaxAI:
 
         return priority - dist_from_center
 
-    # Raises SearchTimeout if the current search has exceeded its time deadline.
     def _check_timeout(self, deadline: Optional[float]) -> None:
+        """Raises SearchTimeout once the current wall-clock deadline is reached."""
         if deadline is not None and time.perf_counter() >= deadline:
             raise SearchTimeout()

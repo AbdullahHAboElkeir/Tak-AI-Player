@@ -1,0 +1,8 @@
+Position,Depth,H1_Move,H2_Move,Same_Move,H1_Nodes,H2_Nodes,H1_Pruned,H2_Pruned,H1_Time_Sec,H2_Time_Sec
+Midgame (Open),1,"MOVE 1 from (2, 2) DOWN drop (1,)","MOVE 1 from (2, 2) DOWN drop (1,)",True,43,43,0,0,0.0078,0.0076
+Midgame (Open),2,"MOVE 1 from (2, 2) RIGHT drop (1,)","MOVE 1 from (2, 2) DOWN drop (1,)",False,254,172,1582,1664,0.04,0.0278
+Midgame (Constrained),1,"PLACE flat at (4, 2)","PLACE flat at (3, 3)",False,13,13,0,0,0.002,0.0019
+Midgame (Constrained),2,"PLACE flat at (4, 2)","PLACE flat at (3, 3)",False,68,54,133,147,0.0106,0.0081
+Tactical Endgame,1,"PLACE flat at (4, 3)","PLACE flat at (3, 3)",False,14,14,0,0,0.0023,0.0024
+Tactical Endgame,2,"PLACE flat at (3, 3)","PLACE flat at (3, 3)",True,52,52,136,136,0.008,0.0078
+Tactical Endgame,3,"PLACE flat at (4, 3)","PLACE flat at (3, 3)",False,317,314,406,399,0.0518,0.0488
