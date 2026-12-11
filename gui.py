@@ -17,6 +17,20 @@ from gui_renderer import THEME, TakBoardRenderer, draw_piece_icon
 from move_generator.generator import MoveGenerator
 from move_generator.move import Move, MoveType
 
+try:
+    from ai_player.heuristic import Heuristic1, Heuristic2
+except ImportError:
+    class Heuristic1(TakHeuristic):  # type: ignore[no-redef]
+        def __init__(self, win_condition: Optional[WinCondition] = None) -> None:
+            super().__init__(win_condition=win_condition)
+
+    class Heuristic2(TakHeuristic):  # type: ignore[no-redef]
+        def __init__(self, win_condition: Optional[WinCondition] = None) -> None:
+            super().__init__(
+                win_condition=win_condition,
+                weights={"road_distance": 0.0, "tak_threat": 0.0},
+            )
+
 # Board layout constants (scalable via TakBoardRenderer).
 CELL_SIZE = 92
 BOARD_MARGIN = 40
@@ -28,6 +42,11 @@ DIRECTION_ARROWS: dict[str, str] = {
     "LEFT": "← LEFT",
     "RIGHT": "→ RIGHT",
 }
+
+HEURISTIC_CHOICES: list[str] = [
+    "Heuristic 1 (A* + Features)",
+    "Heuristic 2 (Features Only)",
+]
 
 
 # Interactive desktop GUI for playing and demonstrating the Tak AI Player.
@@ -41,7 +60,7 @@ class TakGUI:
 
         self.win_condition = WinCondition()
         self.generator = MoveGenerator(win_condition=self.win_condition)
-        self.heuristic = TakHeuristic(win_condition=self.win_condition)
+        self.heuristic = Heuristic1(win_condition=self.win_condition)
 
         self.game = GameState()
         self.session_id: int = 0
@@ -64,6 +83,8 @@ class TakGUI:
         self.depth_var = tk.IntVar(value=2)
         self.time_limit_var = tk.DoubleVar(value=1.5)
         self.alpha_beta_var = tk.BooleanVar(value=True)
+        self.white_heuristic_var = tk.StringVar(value=HEURISTIC_CHOICES[0])
+        self.black_heuristic_var = tk.StringVar(value=HEURISTIC_CHOICES[0])
         self.piece_type_var = tk.StringVar(value="FLAT")
 
         self._piece_selector_tiles: dict[str, dict[str, object]] = {}
@@ -73,6 +94,29 @@ class TakGUI:
         self._build_layout()
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
         self._refresh_all()
+
+    # Builds the requested heuristic instance from a UI label.
+    def _create_evaluator(self, label: str) -> TakHeuristic:
+        if "Heuristic 2" in label:
+            return Heuristic2(win_condition=self.win_condition)
+        return Heuristic1(win_condition=self.win_condition)
+
+    # Returns short tag for telemetry and move history display.
+    def _short_heuristic_tag(self, label: str) -> str:
+        return "H2" if "Heuristic 2" in label else "H1"
+
+    # Selects which heuristic label applies to the upcoming AI turn.
+    def _get_active_ai_heuristic_label(self, ai_color: PlayerColor) -> str:
+        mode = self.mode_var.get()
+        if mode == "AI vs AI":
+            if ai_color == PlayerColor.WHITE:
+                return self.white_heuristic_var.get()
+            return self.black_heuristic_var.get()
+        if mode == "AI (W) vs Human (B)":
+            return self.white_heuristic_var.get()
+        if mode == "Human (W) vs AI (B)":
+            return self.black_heuristic_var.get()
+        return self.white_heuristic_var.get()
 
     # Configures ttk widget styles to blend seamlessly with the dark walnut theme.
     def _configure_ttk_styles(self) -> None:
@@ -547,12 +591,12 @@ class TakGUI:
             self.exec_stack_btn, THEME["coral"], THEME["coral_hover"]
         )
 
-    # Builds game mode, depth, time limit, Alpha-Beta toggle, and New Game / Pause AI buttons.
+    # Builds game mode, heuristic selectors (H1 / H2), depth, time limit, Alpha-Beta toggle, and action buttons.
     def _build_settings_section(self, parent: tk.Frame) -> None:
         card = self._create_card(parent, "MATCH & AI CONTROLS")
 
         mode_row = tk.Frame(card, bg=THEME["card_bg"])
-        mode_row.pack(fill=tk.X, pady=(0, 5))
+        mode_row.pack(fill=tk.X, pady=(0, 4))
         tk.Label(
             mode_row,
             text="Mode",
@@ -576,6 +620,36 @@ class TakGUI:
         )
         mode_box.pack(side=tk.RIGHT)
         mode_box.bind("<<ComboboxSelected>>", lambda _e: self._on_mode_changed())
+
+        h_row = tk.Frame(card, bg=THEME["card_bg"])
+        h_row.pack(fill=tk.X, pady=(0, 4))
+        tk.Label(
+            h_row,
+            text="W / B Heur.",
+            fg=THEME["text_secondary"],
+            bg=THEME["card_bg"],
+            font=("Segoe UI", 8, "bold"),
+        ).pack(side=tk.LEFT)
+
+        self.white_h_box = ttk.Combobox(
+            h_row,
+            textvariable=self.white_heuristic_var,
+            state="readonly",
+            style="Tak.TCombobox",
+            width=14,
+            values=HEURISTIC_CHOICES,
+        )
+        self.white_h_box.pack(side=tk.LEFT, padx=(4, 4))
+
+        self.black_h_box = ttk.Combobox(
+            h_row,
+            textvariable=self.black_heuristic_var,
+            state="readonly",
+            style="Tak.TCombobox",
+            width=14,
+            values=HEURISTIC_CHOICES,
+        )
+        self.black_h_box.pack(side=tk.RIGHT)
 
         params_row = tk.Frame(card, bg=THEME["card_bg"])
         params_row.pack(fill=tk.X, pady=(0, 4))
@@ -957,8 +1031,9 @@ class TakGUI:
             self._stat_value_labels["time"].config(text=f"{s['search_time_sec']}s")
             self._stat_value_labels["score"].config(text=str(s["best_score"]))
             ab_mode = "Alpha-Beta ON" if s.get("alpha_beta_enabled", True) else "Plain Minimax"
+            h_tag = str(s.get("heuristic_tag", "H1"))
             self.ai_stats_label.config(
-                text=f"Last search ({ab_mode}) completed at depth {s['depth_completed']}.",
+                text=f"Last ({h_tag}, {ab_mode}) completed at depth {s['depth_completed']}.",
                 fg=THEME["text_secondary"],
             )
         else:
@@ -999,8 +1074,11 @@ class TakGUI:
 
         self.status_label.config(fg=THEME["text_main"])
         if self.ai_thinking:
+            h_tag = self._short_heuristic_tag(
+                self._get_active_ai_heuristic_label(self.game.current_player)
+            )
             self.status_label.config(
-                text=f"AI ({current}) is calculating the best move...",
+                text=f"AI ({current}, {h_tag}) is calculating the best move...",
                 fg=THEME["gold"],
             )
         elif self.game.move_number < 2:
@@ -1183,6 +1261,16 @@ class TakGUI:
         self.last_move = move
         if ai_stats is not None:
             self.last_ai_stats = ai_stats
+            h_tag = str(ai_stats.get("heuristic_tag", ""))
+            suffix = f" ({h_tag})" if h_tag else ""
+            self.history_listbox.insert(
+                tk.END, f" T{turn_num:02d} [{mover[0]}{suffix}] {move}"
+            )
+        else:
+            self.history_listbox.insert(
+                tk.END, f" T{turn_num:02d} [{mover[0]}] {move}"
+            )
+        self.history_listbox.see(tk.END)
 
         self.selected_cell = None
         self.legal_destinations = set()
@@ -1192,11 +1280,6 @@ class TakGUI:
             text="Click any occupied square to inspect its stack layers.",
             fg=THEME["text_muted"],
         )
-
-        self.history_listbox.insert(
-            tk.END, f" T{turn_num:02d} [{mover[0]}] {move}"
-        )
-        self.history_listbox.see(tk.END)
 
         self._refresh_all()
         self._maybe_schedule_ai()
@@ -1246,15 +1329,20 @@ class TakGUI:
         snapshot = self.game.clone()
         ai_color = snapshot.current_player
         use_ab = bool(self.alpha_beta_var.get())
+        chosen_h_label = self._get_active_ai_heuristic_label(ai_color)
+        h_tag = self._short_heuristic_tag(chosen_h_label)
 
         def worker() -> None:
+            evaluator = self._create_evaluator(chosen_h_label)
             ai = MinimaxAI(
                 max_depth=depth,
                 use_alpha_beta=use_ab,
                 time_limit=time_limit,
+                evaluator=evaluator,
             )
             chosen_move = ai.choose_move(snapshot, ai_color)
             stats = ai.get_stats()
+            stats["heuristic_tag"] = h_tag
             if self._is_closing:
                 return
             try:
