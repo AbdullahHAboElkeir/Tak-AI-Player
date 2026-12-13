@@ -70,7 +70,7 @@ class WinCondition:
 
                 for start_edge in edges:
                     path = {(row, col)}
-
+                    dead_ends = set()
                     if self.search_road(
                         board,
                         color,
@@ -78,6 +78,7 @@ class WinCondition:
                         col,
                         start_edge,
                         path,
+                        dead_ends
                     ):
                         return True
 
@@ -92,7 +93,13 @@ class WinCondition:
         col,
         start_edge,
         path,
+        dead_ends
     ):
+
+        current_position = (row, col)
+        if current_position in dead_ends:
+            return False
+            
         edges = self.get_edges(board, row, col)
         opposite_edges = {
             "TOP": "BOTTOM",
@@ -126,11 +133,13 @@ class WinCondition:
                 new_col,
                 start_edge,
                 path,
+                dead_ends
             ):
                 return True
 
             path.remove((new_row, new_col))
 
+        dead_ends.add(current_position)
         return False
 
     # Counts standalone flat stones (single-piece stacks) belonging to color on the board.
