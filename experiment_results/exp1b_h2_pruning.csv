@@ -1,0 +1,13 @@
+Heuristic,Position,Depth,Legal_Moves,Plain_Nodes,AlphaBeta_Nodes,Pruned_Branches,Node_Reduction_Pct,Plain_Time_Sec,AlphaBeta_Time_Sec,Speedup_x,Plain_Score,AlphaBeta_Score,Exact_Score_Match
+Heuristic 2 (Features Only),Midgame (Open),0,43,1,1,0,0.0,0.00016,0.00015,1.09,-45.0,-45.0,True
+Heuristic 2 (Features Only),Midgame (Open),1,43,43,43,0,0.0,0.01613,0.06078,0.27,46.25,46.25,True
+Heuristic 2 (Features Only),Midgame (Open),2,43,1836,172,1664,90.63,0.46347,0.04533,10.22,-46.75,-46.75,True
+Heuristic 2 (Features Only),Midgame (Open),3,43,77436,2837,4762,96.34,14.93265,0.73046,20.44,19.25,19.25,True
+Heuristic 2 (Features Only),Midgame (Constrained),0,13,1,1,0,0.0,0.00053,0.00041,1.28,179.5,179.5,True
+Heuristic 2 (Features Only),Midgame (Constrained),1,13,13,13,0,0.0,0.00444,0.00418,1.06,238.5,238.5,True
+Heuristic 2 (Features Only),Midgame (Constrained),2,13,201,54,147,73.13,0.06062,0.01725,3.51,145.5,145.5,True
+Heuristic 2 (Features Only),Midgame (Constrained),3,13,2456,270,415,89.01,0.6198,0.07063,8.78,208.0,208.0,True
+Heuristic 2 (Features Only),Tactical Endgame,0,14,1,1,0,0.0,0.00018,0.00016,1.1,182.5,182.5,True
+Heuristic 2 (Features Only),Tactical Endgame,1,14,14,14,0,0.0,0.00279,0.00277,1.01,241.5,241.5,True
+Heuristic 2 (Features Only),Tactical Endgame,2,14,188,52,136,72.34,0.04451,0.01242,3.58,148.5,148.5,True
+Heuristic 2 (Features Only),Tactical Endgame,3,14,2565,314,399,87.76,0.67516,0.07461,9.05,229.0,229.0,True

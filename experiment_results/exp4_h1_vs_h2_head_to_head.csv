@@ -1,7 +1,19 @@
-Opening_ID,Matchup,White,Black,Winner,Turns,Reason
-1,Op1: H1(W) vs H2(B),Heuristic_1,Heuristic_2,Heuristic_1,21,road
-1,Op1: H2(W) vs H1(B),Heuristic_2,Heuristic_1,Draw,72,stopped
-2,Op2: H1(W) vs H2(B),Heuristic_1,Heuristic_2,Heuristic_1,21,road
-2,Op2: H2(W) vs H1(B),Heuristic_2,Heuristic_1,Heuristic_2,31,road
-3,Op3: H1(W) vs H2(B),Heuristic_1,Heuristic_2,Draw,72,stopped
-3,Op3: H2(W) vs H1(B),Heuristic_2,Heuristic_1,Heuristic_1,28,road
+Depth,Opening_ID,Matchup,White,Black,Winner,Turns,Reason
+1,1,D1-Op1: H1(W) vs H2(B),Heuristic_1,Heuristic_2,Heuristic_1,9,road
+1,1,D1-Op1: H2(W) vs H1(B),Heuristic_2,Heuristic_1,Heuristic_1,10,road
+1,2,D1-Op2: H1(W) vs H2(B),Heuristic_1,Heuristic_2,Heuristic_1,9,road
+1,2,D1-Op2: H2(W) vs H1(B),Heuristic_2,Heuristic_1,Heuristic_1,10,road
+1,3,D1-Op3: H1(W) vs H2(B),Heuristic_1,Heuristic_2,Heuristic_1,21,road
+1,3,D1-Op3: H2(W) vs H1(B),Heuristic_2,Heuristic_1,Heuristic_1,16,road
+2,1,D2-Op1: H1(W) vs H2(B),Heuristic_1,Heuristic_2,Heuristic_1,21,road
+2,1,D2-Op1: H2(W) vs H1(B),Heuristic_2,Heuristic_1,Draw,72,stopped
+2,2,D2-Op2: H1(W) vs H2(B),Heuristic_1,Heuristic_2,Heuristic_1,21,road
+2,2,D2-Op2: H2(W) vs H1(B),Heuristic_2,Heuristic_1,Heuristic_2,31,road
+2,3,D2-Op3: H1(W) vs H2(B),Heuristic_1,Heuristic_2,Heuristic_2,66,road
+2,3,D2-Op3: H2(W) vs H1(B),Heuristic_2,Heuristic_1,Heuristic_1,28,road
+3,1,D3-Op1: H1(W) vs H2(B),Heuristic_1,Heuristic_2,Heuristic_1,11,road
+3,1,D3-Op1: H2(W) vs H1(B),Heuristic_2,Heuristic_1,Heuristic_2,71,road
+3,2,D3-Op2: H1(W) vs H2(B),Heuristic_1,Heuristic_2,Heuristic_1,11,road
+3,2,D3-Op2: H2(W) vs H1(B),Heuristic_2,Heuristic_1,Heuristic_2,31,road
+3,3,D3-Op3: H1(W) vs H2(B),Heuristic_1,Heuristic_2,Draw,72,stopped
+3,3,D3-Op3: H2(W) vs H1(B),Heuristic_2,Heuristic_1,Heuristic_1,28,road

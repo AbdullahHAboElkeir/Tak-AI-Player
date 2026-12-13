@@ -1,5 +1,7 @@
 Agent,Heuristic,Depth,Games,Wins,Losses,Draws,Win_Rate_Pct,Road_Wins,All_Stones_Wins,Flat_Wins,Avg_Turns,Avg_Move_Time_Sec,Avg_Nodes_Per_Move
-H1 (A*+Feat) D1,Heuristic 1 (A*),1,10,10,0,0,100.0,10,0,0,9.7,0.0066,48.8
-H2 (Feat) D1,Heuristic 2 (No A*),1,10,10,0,0,100.0,10,0,0,15.7,0.0067,46.4
-H1 (A*+Feat) D2,Heuristic 1 (A*),2,10,10,0,0,100.0,10,0,0,12.5,0.0447,315.6
-H2 (Feat) D2,Heuristic 2 (No A*),2,10,10,0,0,100.0,10,0,0,15.5,0.0321,228.9
+H1 (A*+Feat) D1,Heuristic 1 (A*),1,10,10,0,0,100.0,10,0,0,9.7,0.0067,48.8
+H2 (Feat Only) D1,Heuristic 2 (No A*),1,10,10,0,0,100.0,10,0,0,15.7,0.0076,46.4
+H1 (A*+Feat) D2,Heuristic 1 (A*),2,10,10,0,0,100.0,10,0,0,12.5,0.044,315.6
+H2 (Feat Only) D2,Heuristic 2 (No A*),2,10,10,0,0,100.0,10,0,0,15.5,0.0395,228.9
+H1 (A*+Feat) D3,Heuristic 1 (A*),3,10,10,0,0,100.0,10,0,0,12.5,0.372,2610.1
+H2 (Feat Only) D3,Heuristic 2 (No A*),3,10,10,0,0,100.0,10,0,0,15.1,0.3724,2692.8

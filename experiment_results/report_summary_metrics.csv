@@ -1,7 +1,0 @@
-Metric,Value
-Avg Node Reduction (Alpha-Beta vs Plain Minimax),44.6%
-Max Node Reduction (Alpha-Beta vs Plain Minimax),87.6%
-Avg Search Speedup (Plain Time / Alpha-Beta Time),3.72x
-Same Move Agreement Rate (H1 vs H2 on Fixed Positions),28.6%
-Avg Turns to Finish vs Random (H1 / H2),11.1 / 15.6
-Head-to-Head Record (H1 Wins - H2 Wins - Draws),3-1-2 (out of 6)
